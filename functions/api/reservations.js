@@ -1,3 +1,4 @@
+import { getVacancies, rooms } from "../../src/room-management.js";
 function validDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -26,9 +27,12 @@ export async function onRequestPost({ request, env }) {
   if (typeof room !== "string" || !/^\d{1,12}$/.test(room) || typeof name !== "string" || !name.trim() || name.trim().length > 100 || !validDate(date)) {
     return Response.json({ error: "Enter a valid room number, name (up to 100 characters), and date." }, { status: 400 });
   }
+  if (!rooms.includes(room)) return Response.json({error:"Enter a room number from 301 to 332."},{status:400});
   const cancellationCode = createCancellationCode();
   const cancellationHash = await hashCancellationCode(cancellationCode);
   try {
+    const vacantRooms = await getVacancies(env.DB);
+    if (vacantRooms.includes(room)) return Response.json({error:"This room is vacant and cannot book a shift."},{status:409});
     const insertion = await env.DB.prepare(`
       WITH selected_group AS (
         SELECT
@@ -39,7 +43,8 @@ export async function onRequestPost({ request, env }) {
       INSERT INTO reservations (room, resident_name, resident_type, booking_date, cancellation_token_hash)
       SELECT ?1, ?2, resident_type, ?3, ?4
       FROM selected_group
-      WHERE ?3 BETWEEN start_date AND end_date
+      WHERE NOT EXISTS (SELECT 1 FROM room_management WHERE id = 1 AND instr(vacant_rooms, '|' || ?1 || '|') > 0)
+        AND ?3 BETWEEN start_date AND end_date
         AND ?3 >= date('now')
         AND instr(',' || CASE WHEN resident_type = 'new' THEN new_days ELSE current_days END || ',', ',' || strftime('%w', ?3) || ',') > 0
         AND (SELECT COUNT(*) FROM reservations WHERE booking_date = ?3 AND resident_type = selected_group.resident_type)
