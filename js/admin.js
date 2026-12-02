@@ -20,12 +20,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   function getDays(group) {
     return Array.from(document.querySelectorAll(`.weekday-options[data-group="${group}"] input:checked`), (input) => Number(input.value));
   }
+  let vacantRooms = [];
   function renderRoomStatus(bookings = []) {
     const bookingByRoom = new Map(bookings.map((booking) => [String(booking.room), booking]));
     let bookedCount = 0;
     roomStatusGrid.replaceChildren();
     for (let roomNumber = 301; roomNumber <= 332; roomNumber += 1) {
       const booking = bookingByRoom.get(String(roomNumber));
+      const vacant = vacantRooms.includes(String(roomNumber));
       const card = document.createElement("div");
       card.className = "admin-room-status-card " + (booking ? "is-booked" : "is-open");
       card.setAttribute("role", "listitem");
@@ -35,22 +37,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       room.textContent = "Room " + roomNumber;
       const status = document.createElement("span");
       status.className = "admin-room-status-badge " + (booking ? "is-booked" : "is-open");
-      status.textContent = booking ? "Booked" : "Not booked";
+      status.textContent = vacant ? (booking ? "Vacant · booked" : "Vacant") : booking ? "Booked" : "Not booked";
       heading.append(room, status);
       const detail = document.createElement("p");
       detail.className = "admin-room-status-detail";
       if (booking) {
-        bookedCount += 1;
+        if (!vacant) bookedCount += 1;
         const [year, month, day] = booking.date.split("-").map(Number);
         const formattedDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(year, month - 1, day));
-        detail.textContent = booking.name + " · " + formattedDate;
+        detail.textContent = (booking.name ? booking.name + " · " : "") + formattedDate;
       } else {
-        detail.textContent = "No booking yet";
+        detail.textContent = vacant ? "Excluded from assignment" : "No booking yet";
       }
       card.append(heading, detail);
       roomStatusGrid.append(card);
     }
-    roomStatusSummary.textContent = bookedCount + " of 32 rooms have a booking.";
+    roomStatusSummary.textContent = bookedCount + " of " + (32-vacantRooms.length) + " occupied rooms have a booking.";
   }
   function renderReservations(bookings = []) {
     reservationList.replaceChildren();
@@ -83,7 +85,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
   try {
-    const { settings, newRooms, bookings } = await api("/api/state");
+    const { settings, newRooms, bookings, vacantRooms: savedVacancies } = await api("/api/state");
+    vacantRooms = savedVacancies || [];
     document.querySelector("#start-date").value = settings.start;
     document.querySelector("#end-date").value = settings.end;
     document.querySelector("#new-capacity").value = settings.groups.new.capacity;
@@ -94,6 +97,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderRoomStatus(bookings || []);
   } catch (error) { showMessage(error.message, "error"); }
 
+  document.addEventListener("shift-state-changed", async () => {
+    try { const data = await api("/api/state"); vacantRooms = data.vacantRooms || []; renderReservations(data.bookings || []); renderRoomStatus(data.bookings || []); } catch(error) { showMessage(error.message,"error"); }
+  });
   document.querySelector("#settings-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const start = document.querySelector("#start-date").value;

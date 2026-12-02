@@ -54,6 +54,19 @@
           <button class="settings-save admin-save" type="submit">Save settings</button>
         </form>
         <div id="admin-message" class="booking-message" role="status" aria-live="polite"></div>
+        <section class="admin-room-status" aria-labelledby="vacancy-title">
+          <h2 id="vacancy-title">Room management</h2>
+          <p>Select vacant rooms (RA rooms remain eligible). Existing bookings will not be removed.</p>
+          <div id="vacant-rooms-grid" class="admin-room-status-grid"></div>
+          <button id="save-vacant-rooms" class="settings-save admin-save" type="button">Save vacant rooms</button>
+          <div id="vacancy-message" class="booking-message" role="status"></div>
+          <h2>Automatic assignment</h2>
+          <p>Assign occupied, unbooked rooms to available dates, respecting group capacity. Save settings and vacant rooms first. Names are left blank.</p>
+          <button id="preview-assignments" class="settings-save admin-save" type="button">Preview assignments</button>
+          <pre id="assignment-preview" style="white-space:pre-wrap" aria-live="polite"></pre>
+          <button id="confirm-assignments" class="settings-save admin-save" type="button" disabled>Confirm assignments</button>
+          <div id="assignment-message" class="booking-message" role="status"></div>
+        </section>
         <section class="admin-room-status" aria-labelledby="admin-room-status-title">
           <h2 id="admin-room-status-title">Room booking status</h2>
           <p id="admin-room-status-summary">Checking rooms 301–332…</p>
@@ -75,5 +88,6 @@
     </div>
   </main>
   <script src="/js/admin.js"></script>
+  <script src="/js/room-management.js"></script>
 </body>
 </html>

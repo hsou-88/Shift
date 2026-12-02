@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", async function () {
   const dateKey = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
   const parseDate = (value) => { const [year, month, day] = value.split("-").map(Number); return new Date(year, month - 1, day); };
   const today = new Date(); today.setHours(0, 0, 0, 0);
+  let roomUnavailable = false; let requestVersion = 0;
   let settings = null; let availability = {}; let roomReserved = false; let residentType = "current";
   let visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1); let connected = false;
 
@@ -35,18 +36,21 @@ document.addEventListener("DOMContentLoaded", async function () {
         list = document.createElement("ul"); list.className = "booking-name-list";
         group.append(heading, list); bookingList.append(group);
       }
-      const item = document.createElement("li"); item.textContent = `${booking.name} · Room ${booking.room}`; list.append(item);
+      const item = document.createElement("li"); item.textContent = booking.name ? `${booking.name} · Room ${booking.room}` : `Room ${booking.room}`; list.append(item);
     }
   }
   function setCancelMessage(text, type = "") { cancelMessage.textContent = text; cancelMessage.className = `booking-message ${type}`; }
   function isEligible(date) {
     if (!roomNumber() || !settings) return false;
     const key = dateKey(date); const group = settings.groups[residentType];
-    return key >= settings.start && key <= settings.end && key >= dateKey(today) && group.days.includes(date.getDay()) && Number(availability[key] || 0) < group.capacity && !roomReserved;
+    return key >= settings.start && key <= settings.end && key >= dateKey(today) && group.days.includes(date.getDay()) && Number(availability[key] || 0) < group.capacity && !roomReserved && !roomUnavailable;
   }
   async function refreshState() {
     const room = roomNumber();
+    const version = ++requestVersion;
     const data = await api(`/state${room ? `?room=${encodeURIComponent(room)}` : ""}`);
+    if (version !== requestVersion || room !== roomNumber()) return;
+    roomUnavailable = Boolean(data.roomUnavailable);
     settings = data.settings; residentType = data.residentType || "current"; availability = data.counts[residentType] || {}; roomReserved = Boolean(data.roomReserved); connected = true;
     renderCalendar(); renderBookingList(data.bookings || []);
   }
@@ -71,11 +75,11 @@ document.addEventListener("DOMContentLoaded", async function () {
       button.addEventListener("click", () => { selectedInput.value = key; setMessage(""); renderCalendar(); });
       daysElement.append(button);
     }
-    note.textContent = !connected ? "Connecting to the booking service…" : !roomNumber() ? "Enter your room number to see available dates." : roomReserved ? "This room number already has a booking." : `Showing ${residentType === "new" ? "new resident" : "current resident"} dates. Remaining spaces are shown below each date.`;
+    note.textContent = !connected ? "Connecting to the booking service…" : !roomNumber() ? "Enter your room number to see available dates." : roomUnavailable ? "This room is vacant or outside rooms 301–332." : roomReserved ? "This room number already has a booking." : `Showing ${residentType === "new" ? "new resident" : "current resident"} dates. Remaining spaces are shown below each date.`;
     groupStatus.textContent = !roomNumber() ? "" : `Room category: ${residentType === "new" ? "New resident" : "Current resident"}`;
   }
 
-  roomInput.addEventListener("input", async () => { selectedInput.value = ""; setMessage(""); try { await refreshState(); } catch (error) { setMessage(error.message, "error"); } });
+  roomInput.addEventListener("input", async () => { roomUnavailable = true; renderCalendar(); selectedInput.value = ""; setMessage(""); try { await refreshState(); } catch (error) { setMessage(error.message, "error"); } });
   $("#prev-month").addEventListener("click", () => { visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1); renderCalendar(); });
   $("#next-month").addEventListener("click", () => { visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1); renderCalendar(); });
 
